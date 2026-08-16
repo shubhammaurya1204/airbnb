@@ -156,31 +156,39 @@ module.exports.isProfileOwner = async (req, res, next) => {
 };
 
 module.exports.varifyEmail = async (req, res, next) => {
-  let existingUser = await User.find({ email: `${req.body.email}` });
-  if (existingUser.length == 0) {
-    return next();
-  }
-  req.flash("error", "Account with that email address already exists.");
-  if (!req.user) {
-    return res.redirect("/signup");
-  } else {
-    return res.redirect(`/update-form/${req.user._id}`);
+  try {
+    let existingUser = await User.find({ email: `${req.body.email}` });
+    if (existingUser.length == 0) {
+      return next();
+    }
+    req.flash("error", "Account with that email address already exists.");
+    if (!req.user) {
+      return res.redirect("/signup");
+    } else {
+      return res.redirect(`/update-form/${req.user._id}`);
+    }
+  } catch (err) {
+    next(err);
   }
 };
 module.exports.varifyUserEmail = async (req, res, next) => {
-  let existingUser = await User.find({ email: `${req.body.email}` });
-  if (existingUser.length == 0) {
-    return next();
-  }
-  if (existingUser.length <= 1) {
-    if (existingUser[0].email == req.user.email) {
+  try {
+    let existingUser = await User.find({ email: `${req.body.email}` });
+    if (existingUser.length == 0) {
       return next();
     }
-  }
-  req.flash("error", "Account with that email address already exists.");
-  if (!req.user) {
-    return res.redirect("/signup");
-  } else {
-    return res.redirect(`/update-form/${req.user._id}`);
+    if (existingUser.length <= 1) {
+      if (existingUser[0].email == req.user.email) {
+        return next();
+      }
+    }
+    req.flash("error", "Account with that email address already exists.");
+    if (!req.user) {
+      return res.redirect("/signup");
+    } else {
+      return res.redirect(`/update-form/${req.user._id}`);
+    }
+  } catch (err) {
+    next(err);
   }
 };
