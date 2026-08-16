@@ -1,0 +1,428 @@
+<% layout("/layouts/boilerplate") %>
+<link rel="stylesheet" href="/css/button-style.css">
+<style>
+  .checkout-container {
+    max-width: 1100px;
+    margin: 2rem auto;
+  }
+  .checkout-card {
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+  }
+  .checkout-header {
+    background: linear-gradient(135deg, #ff385c, #e00b41);
+    color: #fff;
+    padding: 1.5rem 2rem;
+  }
+  .room-img-summary {
+    width: 100%;
+    max-height: 220px;
+    object-fit: cover;
+    border-radius: 12px;
+  }
+  .payment-option-card {
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    margin-bottom: 0.75rem;
+  }
+  .payment-option-card:hover {
+    border-color: #ff385c;
+    background-color: #fff5f7;
+  }
+  .payment-option-card.selected {
+    border-color: #ff385c;
+    background-color: #fff0f3;
+  }
+  .price-breakdown {
+    background-color: #f8fafc;
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .btn-pay {
+    background: linear-gradient(135deg, #ff385c, #e00b41);
+    border: none;
+    color: white;
+    font-weight: 600;
+    font-size: 1.1rem;
+    padding: 0.85rem 1.5rem;
+    border-radius: 10px;
+    width: 100%;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .btn-pay:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(255, 56, 92, 0.4);
+    color: white;
+  }
+</style>
+
+<!-- Hidden element carrying server data to script to keep JS script 100% valid -->
+<div id="checkoutData"
+  data-price="<%= listing.price || 0 %>"
+  data-id="<%= listing._id %>"
+  data-key="<%= razorpayKeyId || '' %>"
+  data-title="<%= listing.title || '' %>"
+  data-image="<%= (listing.image && listing.image.url) ? listing.image.url : '' %>">
+</div>
+
+<div class="container checkout-container">
+  <div class="card checkout-card">
+    <div class="checkout-header d-flex justify-content-between align-items-center">
+      <div>
+        <h3 class="m-0 fw-bold"><i class="fa-solid fa-credit-card me-2"></i>Confirm &amp; Pay</h3>
+        <p class="m-0 text-white-50 fs-6">Complete your hotel booking details</p>
+      </div>
+      <a href="/listings/<%= listing._id %>" class="btn btn-outline-light btn-sm rounded-pill px-3">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Hotel
+      </a>
+    </div>
+
+    <div class="card-body p-4">
+      <div class="row g-4">
+        <!-- Left Column: Hotel / Room Details Summary -->
+        <div class="col-lg-5">
+          <div class="card h-100 border-0 bg-light p-3 rounded-4">
+            <h4 class="fw-bold mb-3"><%= listing.title %></h4>
+            <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1566073771259-6a8506099945?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80' %>" class="room-img-summary mb-3" alt="<%= listing.title %>" />
+            
+            <p class="mb-2 text-muted">
+              <i class="fa-solid fa-user-circle me-1 text-danger"></i> Hosted by: <b>@<%= (listing.owner && listing.owner.username) ? listing.owner.username : 'Host' %></b>
+            </p>
+            <p class="mb-2 text-muted">
+              <i class="fa-solid fa-location-dot me-1 text-danger"></i> <%= listing.location %>, <%= listing.country %>
+            </p>
+            <p class="mb-3 text-muted">
+              <i class="fa-solid fa-tags me-1 text-danger"></i> <%= Array.isArray(listing.category) ? listing.category.join(", ") : (listing.category || 'General') %>
+            </p>
+
+            <hr />
+
+            <h5 class="fw-bold mb-3">Price Details</h5>
+            <div class="price-breakdown mb-3">
+              <div class="d-flex justify-content-between mb-2">
+                <span>&#8377; <%= (listing.price || 0).toLocaleString("en-IN") %> &times; <span id="displayNights">1</span> night(s)</span>
+                <span>&#8377; <span id="displayBaseTotal"><%= (listing.price || 0).toLocaleString("en-IN") %></span></span>
+              </div>
+              <div class="d-flex justify-content-between mb-2 text-muted">
+                <span>GST / Taxes (18%)</span>
+                <span>&#8377; <span id="displayGst"><%= Math.round((listing.price || 0) * 0.18).toLocaleString("en-IN") %></span></span>
+              </div>
+              <hr />
+              <div class="d-flex justify-content-between fw-bold fs-5 text-danger">
+                <span>Total Amount</span>
+                <span>&#8377; <span id="displayGrandTotal"><%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></span></span>
+              </div>
+            </div>
+
+            <div class="alert alert-info py-2 px-3 m-0 small rounded-3">
+              <i class="fa-solid fa-shield-halved me-1"></i> Free cancellation up to 24 hours before check-in.
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Booking & Contact Form + Payment Options -->
+        <div class="col-lg-7">
+          <form id="checkoutForm" action="/bookings/<%= listing._id %>/cash" method="POST" class="needs-validation" novalidate>
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-calendar-days me-2 text-danger"></i>Stay Details</h5>
+            
+            <div class="row g-3 mb-4">
+              <div class="col-md-5">
+                <label for="checkIn" class="form-label fw-semibold">Check-in Date</label>
+                <input type="date" class="form-control" id="checkIn" name="checkIn" required />
+              </div>
+              <div class="col-md-5">
+                <label for="checkOut" class="form-label fw-semibold">Check-out Date</label>
+                <input type="date" class="form-control" id="checkOut" name="checkOut" required />
+              </div>
+              <div class="col-md-2">
+                <label for="guests" class="form-label fw-semibold">Guests</label>
+                <input type="number" class="form-control" id="guests" name="guests" min="1" max="10" value="1" required />
+              </div>
+            </div>
+
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-user me-2 text-danger"></i>Guest Information</h5>
+            <div class="row g-3 mb-4">
+              <div class="col-md-6">
+                <label for="fName" class="form-label fw-semibold">First Name</label>
+                <input type="text" class="form-control" id="fName" name="fName" value="<%= currUser ? (currUser.fName || currUser.username || '') : '' %>" required />
+              </div>
+              <div class="col-md-6">
+                <label for="lName" class="form-label fw-semibold">Last Name</label>
+                <input type="text" class="form-control" id="lName" name="lName" value="<%= currUser ? (currUser.lName || '') : '' %>" />
+              </div>
+              <div class="col-md-6">
+                <label for="email" class="form-label fw-semibold">Email Address</label>
+                <input type="email" class="form-control" id="email" name="email" value="<%= currUser ? (currUser.email || '') : '' %>" required />
+              </div>
+              <div class="col-md-6">
+                <label for="phone" class="form-label fw-semibold">Phone Number</label>
+                <input type="tel" class="form-control" id="phone" name="phone" placeholder="+91 9876543210" required />
+              </div>
+              <div class="col-12">
+                <label for="address" class="form-label fw-semibold">Street Address</label>
+                <input type="text" class="form-control" id="address" name="address" placeholder="123 Main Street" required />
+              </div>
+              <div class="col-md-4">
+                <label for="city" class="form-label fw-semibold">City</label>
+                <input type="text" class="form-control" id="city" name="city" required />
+              </div>
+              <div class="col-md-4">
+                <label for="state" class="form-label fw-semibold">State</label>
+                <input type="text" class="form-control" id="state" name="state" required />
+              </div>
+              <div class="col-md-4">
+                <label for="pincode" class="form-label fw-semibold">PIN Code</label>
+                <input type="text" class="form-control" id="pincode" name="pincode" required />
+              </div>
+            </div>
+
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-wallet me-2 text-danger"></i>Select Payment Method</h5>
+            <div class="mb-4">
+              <!-- Option 1: Razorpay Online Payment -->
+              <div class="payment-option-card selected d-flex align-items-center" onclick="selectPaymentMethod('razorpay')">
+                <input class="form-check-input me-3" type="radio" name="paymentMethod" id="methodRazorpay" value="Razorpay" checked />
+                <div class="flex-grow-1">
+                  <div class="fw-bold d-flex align-items-center justify-content-between">
+                    <span><i class="fa-solid fa-credit-card text-primary me-2"></i>Online Payment (Razorpay)</span>
+                    <span class="badge bg-success-subtle text-success px-2 py-1 fs-7">Instant Confirmation</span>
+                  </div>
+                  <div class="small text-muted">UPI (GPay, PhonePe, Paytm), Credit/Debit Cards, NetBanking, Wallets</div>
+                </div>
+              </div>
+
+              <!-- Option 2: Cash on Arrival -->
+              <div class="payment-option-card d-flex align-items-center" onclick="selectPaymentMethod('cash')">
+                <input class="form-check-input me-3" type="radio" name="paymentMethod" id="methodCash" value="Cash" />
+                <div class="flex-grow-1">
+                  <div class="fw-bold"><i class="fa-solid fa-money-bill-wave text-success me-2"></i>Cash on Arrival (COD)</div>
+                  <div class="small text-muted">Pay full amount directly at hotel front desk upon check-in</div>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" id="submitBtn" class="btn btn-pay">
+              <i class="fa-solid fa-lock me-2"></i>Confirm &amp; Pay &#8377;<span id="btnPayAmount"><%= Math.round((listing.price || 0) * 1.18).toLocaleString("en-IN") %></span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Load Official Razorpay Checkout JS SDK -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+<script>
+  const checkoutDataset = document.getElementById("checkoutData").dataset;
+  const pricePerNight = Number(checkoutDataset.price || 0);
+  const listingId = checkoutDataset.id || "";
+  const razorpayKeyId = checkoutDataset.key || "";
+  const listingTitle = checkoutDataset.title || "";
+  const listingImageUrl = checkoutDataset.image || "";
+
+  function formatDate(d) {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  // Set default dates (Check-in = today, Check-out = tomorrow) using local time
+  const today = new Date();
+  const tomorrow = new Date();
+  tomorrow.setDate(today.getDate() + 1);
+
+  const checkInInput = document.getElementById("checkIn");
+  const checkOutInput = document.getElementById("checkOut");
+
+  checkInInput.value = formatDate(today);
+  checkOutInput.value = formatDate(tomorrow);
+  checkInInput.min = formatDate(today);
+  checkOutInput.min = formatDate(tomorrow);
+
+  let currentPaymentMethod = "razorpay";
+
+  function selectPaymentMethod(method) {
+    currentPaymentMethod = method;
+    if (method === "razorpay") {
+      document.getElementById("methodRazorpay").checked = true;
+      document.querySelectorAll(".payment-option-card")[0].classList.add("selected");
+      document.querySelectorAll(".payment-option-card")[1].classList.remove("selected");
+    } else {
+      document.getElementById("methodCash").checked = true;
+      document.querySelectorAll(".payment-option-card")[1].classList.add("selected");
+      document.querySelectorAll(".payment-option-card")[0].classList.remove("selected");
+    }
+  }
+
+  function recalculatePrice() {
+    const checkInVal = checkInInput.value;
+    const checkOutVal = checkOutInput.value;
+
+    if (!checkInVal || !checkOutVal) return;
+
+    const startDate = new Date(checkInVal);
+    const endDate = new Date(checkOutVal);
+
+    // Update checkOut minimum date based on checkIn
+    const minCheckOut = new Date(startDate);
+    minCheckOut.setDate(startDate.getDate() + 1);
+    checkOutInput.min = formatDate(minCheckOut);
+
+    if (endDate <= startDate) {
+      alert("Check-out date must be after Check-in date!");
+      checkOutInput.value = formatDate(minCheckOut);
+      return recalculatePrice();
+    }
+
+    const timeDiff = endDate.getTime() - startDate.getTime();
+    const nights = Math.max(1, Math.ceil(timeDiff / (1000 * 3600 * 24)));
+
+    const baseTotal = pricePerNight * nights;
+    const gstTax = Math.round(baseTotal * 0.18);
+    const grandTotal = baseTotal + gstTax;
+
+    document.getElementById("displayNights").innerText = String(nights);
+    document.getElementById("displayBaseTotal").innerText = baseTotal.toLocaleString("en-IN");
+    document.getElementById("displayGst").innerText = gstTax.toLocaleString("en-IN");
+    document.getElementById("displayGrandTotal").innerText = grandTotal.toLocaleString("en-IN");
+    
+    const payAmtEl = document.getElementById("btnPayAmount");
+    if (payAmtEl) {
+      payAmtEl.innerText = grandTotal.toLocaleString("en-IN");
+    }
+  }
+
+  checkInInput.addEventListener("change", recalculatePrice);
+  checkOutInput.addEventListener("change", recalculatePrice);
+
+  // Form submission handler
+  document.getElementById("checkoutForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    if (!this.checkValidity()) {
+      e.stopPropagation();
+      this.classList.add("was-validated");
+      return;
+    }
+
+    const submitBtn = document.getElementById("submitBtn");
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Processing...`;
+
+    const formData = {
+      listingId: listingId,
+      checkIn: checkInInput.value,
+      checkOut: checkOutInput.value,
+      guests: document.getElementById("guests").value,
+      fName: document.getElementById("fName").value,
+      lName: document.getElementById("lName").value,
+      email: document.getElementById("email").value,
+      phone: document.getElementById("phone").value,
+      address: document.getElementById("address").value,
+      city: document.getElementById("city").value,
+      state: document.getElementById("state").value,
+      pincode: document.getElementById("pincode").value,
+    };
+
+    if (currentPaymentMethod === "cash") {
+      // Direct Cash booking submission
+      this.action = `/bookings/${listingId}/cash`;
+      this.submit();
+    } else {
+      // Razorpay Online Payment Flow
+      try {
+        const response = await fetch("/bookings/razorpay", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(formData),
+        });
+
+        const data = await response.json();
+
+        if (!data.success) {
+          alert("Error: " + (data.message || "Failed to initialize payment"));
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = `<i class="fa-solid fa-lock me-2"></i>Confirm & Pay &#8377;<span id="btnPayAmount">${document.getElementById("displayGrandTotal").innerText}</span>`;
+          return;
+        }
+
+        // Trigger Razorpay Modal
+        const options = {
+          key: data.key || razorpayKeyId,
+          amount: data.razorpayOrder.amount,
+          currency: data.razorpayOrder.currency,
+          name: "Wanderlust Hotel Booking",
+          description: listingTitle,
+          image: listingImageUrl,
+          order_id: data.razorpayOrder.id,
+          handler: async function (razorpayResponse) {
+            try {
+              const verifyRes = await fetch("/bookings/verify-razorpay", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  razorpay_order_id: razorpayResponse.razorpay_order_id,
+                  razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+                  razorpay_signature: razorpayResponse.razorpay_signature,
+                  booking_id: data.bookingId,
+                }),
+              });
+
+              const verifyData = await verifyRes.json();
+              if (verifyData.success) {
+                window.location.href = "/bookings/my-bookings";
+              } else {
+                alert("Payment verification failed: " + verifyData.message);
+                window.location.reload();
+              }
+            } catch (err) {
+              console.error(err);
+              alert("Payment verification error");
+              window.location.reload();
+            }
+          },
+          prefill: {
+            name: `${formData.fName} ${formData.lName}`.trim(),
+            email: formData.email,
+            contact: formData.phone,
+          },
+          theme: {
+            color: "#ff385c",
+          },
+          modal: {
+            ondismiss: function () {
+              submitBtn.disabled = false;
+              submitBtn.innerHTML = `<i class="fa-solid fa-lock me-2"></i>Confirm & Pay &#8377;<span id="btnPayAmount">${document.getElementById("displayGrandTotal").innerText}</span>`;
+            }
+          }
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.on("payment.failed", function (failResponse) {
+          alert("Payment Failed: " + (failResponse.error ? failResponse.error.description : "Transaction Failed"));
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = `<i class="fa-solid fa-lock me-2"></i>Confirm & Pay &#8377;<span id="btnPayAmount">${document.getElementById("displayGrandTotal").innerText}</span>`;
+        });
+        rzp.open();
+      } catch (err) {
+        console.error(err);
+        alert("Failed to connect to payment gateway");
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i class="fa-solid fa-lock me-2"></i>Confirm & Pay &#8377;<span id="btnPayAmount">${document.getElementById("displayGrandTotal").innerText}</span>`;
+      }
+    }
+  });
+</script>
+
+
